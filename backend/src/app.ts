@@ -8,6 +8,7 @@ import { notFound } from "./app/middleware/notFound";
 import { AuthRoutes } from "./app/module/auth/auth.route";
 import crypto from "crypto";
 import { UserRoutes } from "./app/module/users/user.routes";
+import { getBkashToken } from "./app/lib/bkash";
 
 const app: Application = express();
 
@@ -39,18 +40,17 @@ app.get("/", async (req: Request, res: Response) => {
 app.get("/test", async (req: Request, res: Response, next: NextFunction) => {
 	try {
 
-		const otp = crypto.randomInt(100000, 999999).toString();
-		
+		// const otp = crypto.randomInt(100000, 999999).toString();
+		const grantToken = await getBkashToken()
+		console.log(grantToken);
 
-	
 		res.status(httpStatus.OK).json({
 			success: true,
 			message: "Test route executed successfully",
-			data: {
-				otp: otp
-			},
+			data: null
+			,
 		});
-		next()
+		// next()
 	} catch (error) {
 		console.error("Error in test route:", error);
 		res.status(httpStatus.INTERNAL_SERVER_ERROR).json({
