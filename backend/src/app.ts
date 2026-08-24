@@ -9,6 +9,7 @@ import { AuthRoutes } from "./app/module/auth/auth.route";
 import crypto from "crypto";
 import { UserRoutes } from "./app/module/users/user.routes";
 import { getBkashToken } from "./app/lib/bkash";
+import { AppointmentRoutes } from "./app/module/apointment/apointment.route";
 
 const app: Application = express();
 
@@ -28,6 +29,8 @@ app.use(cookieParser());
 
 app.use("/api/v1/auth", AuthRoutes);
 app.use("/api/v1/user", UserRoutes);
+app.use("/api/v1/appointment", AppointmentRoutes);
+
 
 // Basic route
 app.get("/", async (req: Request, res: Response) => {
@@ -42,7 +45,7 @@ app.get("/test", async (req: Request, res: Response, next: NextFunction) => {
 
 		// const otp = crypto.randomInt(100000, 999999).toString();
 		const grantToken = await getBkashToken()
-		console.log(grantToken);
+		// console.log(grantToken);
 
 		res.status(httpStatus.OK).json({
 			success: true,

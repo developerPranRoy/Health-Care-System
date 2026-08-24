@@ -1,0 +1,26 @@
+model Doctor {
+    id                 String                   @id @default(uuid())
+    name               String
+    email              String                   @unique
+    address            String?
+    specialization     String
+    licenseNumber      String                   @unique
+    qualification      String
+    exprienceYears     Int
+    bio                String?
+    consultationFee    Decimal?                 @db.Decimal(10, 2)
+    contactNumber      String?
+    verificationStatus DoctorVarificationStatus @default(PENDING)
+    rejectionReason    String?
+    reviewBy           String?
+    reviewAt           String?
+    resume             String?
+    additionalFiles    String[]
+    isDeleted          Boolean                  @default(false)
+    deletedAt          DateTime?
+    createdAt          DateTime                 @default(now())
+    updatedAt          DateTime                 @updatedAt
+
+    @@index([email], name: "idx_doctor_email")
+    @@map("doctors")
+}

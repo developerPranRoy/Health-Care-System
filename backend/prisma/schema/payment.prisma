@@ -1,0 +1,23 @@
+model Payment {
+    id                    String        @id @default(uuid())
+    status                PaymentStatus @default(UNPAID)
+    amount                Decimal       @db.Decimal(10, 2)
+    currency              String        @default("BDT")
+    paymentGatway         String        @default("bkash")
+    merchantInvoiceNumber String?       @unique
+    bkashPaymentID        String?       @unique
+    payerReference        String?
+    paidAt                String?
+    bkashTrxID            String?
+    gatewayResponse       Json?
+    refundTrxID           String?
+    refoundAmount         Decimal?      @db.Decimal(10, 2)
+    refoundReason         String?
+    refoundAt             String?
+    appointmentID         String        @unique
+    appointment            Appointment    @relation(fields: [appointmentID], references: [id], onDelete: Cascade, onUpdate: Cascade)
+    createdAt             DateTime      @default(now())
+    updatedAt             DateTime      @updatedAt
+
+    @@map("payments")
+}

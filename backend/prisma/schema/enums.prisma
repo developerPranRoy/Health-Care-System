@@ -21,3 +21,26 @@ enum AuthProvider {
   GOOGLE
   CREDENTIALS
 }
+
+enum AppointmentStatus {
+  PENDING
+  CONFIRMED
+  ONGOING
+  COMPLETED
+  CANCELLED
+  REFUND
+}
+
+enum PaymentStatus {
+  UNPAID
+  PAID
+  FAILED
+  CANCELED
+  REFUNDED
+}
+
+enum DoctorVarificationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}

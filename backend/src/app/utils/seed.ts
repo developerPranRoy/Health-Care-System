@@ -69,6 +69,17 @@ export const seedDoctor = async () => {
             role: Role.DOCTOR,
             needPasswordChange: false,
             emailVerified: true,
+
+            doctor: {
+                create: {
+                    email: config.doctor_email,
+                    name: config.doctor_name,
+                    experienceYears: 4,
+                    licenseNumber: "BMDC54577",
+                    qualification: "MBBS",
+                    specialization: "Medicine",
+                },
+            },
         };
 
         await prisma.user.create({

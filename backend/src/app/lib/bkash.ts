@@ -7,17 +7,109 @@ export const getBkashToken = async () => {
         const idTokenKey = "bkash:idToken";
         const refreshTokenKey = "bkash:refreshToken";
 
-        let bkashIdToken = await redisClient.get(idTokenKey)
-        const bkashIdTokenTTL = await redisClient.ttl(idTokenKey)
-        let bkashRefreshIdToken = await redisClient.get(refreshTokenKey)
+        const [
+            bkashIdToken,
+            bkashIdTokenTTL,
+            bkashRefreshToken,
+            bkashRefreshTokenTTL
+        ] = await Promise.all([
+            redisClient.get(idTokenKey),
+            redisClient.ttl(idTokenKey),
+            redisClient.get(refreshTokenKey),
+            redisClient.ttl(refreshTokenKey)
+        ]);
 
-        // ID token has 10 minutes or less remaining
+        // console.log({
+        //     bkashIdToken,
+        //     bkashIdTokenTTL,
+        //     bkashRefreshToken,
+        //     bkashRefreshTokenTTL
+        // });
+
+        const TEN_MINUTES = 60 * 10;
+
+        /*
+        =====================================
+        1. Refresh token expires in <= 10 min
+        Generate completely new tokens
+        =====================================
+        */
+
+        if (
+            bkashRefreshToken &&
+            bkashRefreshTokenTTL > 0 &&
+            bkashRefreshTokenTTL <= TEN_MINUTES
+        ) {
+            console.log("Refresh token is about to expire. Generating new tokens...");
+
+            const response = await fetch(
+                `${config.bkash_base_url}/tokenized/checkout/token/grant`,
+                {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        Accept: "application/json",
+                        username: config.bkash_user_name,
+                        password: config.bkash_password
+                    },
+                    body: JSON.stringify({
+                        app_key: config.bkash_app_key,
+                        app_secret: config.bkash_app_secret
+                    })
+                }
+            );
+
+            const result = await response.json();
+
+            if (!response.ok) {
+                throw new Error(
+                    `bKash Grant token failed: ${JSON.stringify(result)}`
+                );
+            }
+
+            // Save new ID Token
+            await redisClient.set(
+                idTokenKey,
+                result.id_token,
+                {
+                    expiration: {
+                        type: "EX",
+                        value: 60 * 60
+                    }
+                }
+            );
+
+            // Save new Refresh Token
+            await redisClient.set(
+                refreshTokenKey,
+                result.refresh_token,
+                {
+                    expiration: {
+                        type: "EX",
+                        value: 60 * 60 * 24 * 28
+                    }
+                }
+            );
+
+            return result.id_token;
+        }
+
+        /*
+        =====================================
+        2. ID token expires in <= 10 min
+        Refresh using refresh token
+        =====================================
+        */
+
         if (
             bkashIdToken &&
             bkashIdTokenTTL > 0 &&
-            bkashIdTokenTTL <= 600 &&
-            bkashRefreshIdToken
+            bkashIdTokenTTL <= TEN_MINUTES &&
+            bkashRefreshToken &&
+            bkashRefreshTokenTTL > 0
         ) {
+            console.log("ID token is about to expire. Refreshing...");
+
             const refreshResponse = await fetch(
                 `${config.bkash_base_url}/tokenized/checkout/token/refresh`,
                 {
@@ -31,52 +123,76 @@ export const getBkashToken = async () => {
                     body: JSON.stringify({
                         app_key: config.bkash_app_key,
                         app_secret: config.bkash_app_secret,
-                        refresh_token: bkashRefreshIdToken
+                        refresh_token: bkashRefreshToken
                     })
-                }
-            )
-
-            const bkashRefreshTokenResult = await refreshResponse.json()
-
-            if (!refreshResponse.ok) {
-                throw new Error(
-                    `bKash refresh token failed: ${JSON.stringify(bkashRefreshTokenResult)}`
-                );
-            }
-
-            await redisClient.set(
-                idTokenKey,
-                bkashRefreshTokenResult.id_token,
-                {
-                    expiration: {
-                        type: "EX",
-                        value: 60 * 60,
-                    },
                 }
             );
 
-            if (bkashRefreshTokenResult.refresh_token) {
+            const result = await refreshResponse.json();
+
+            if (!refreshResponse.ok) {
+                throw new Error(
+                    `bKash Refresh token failed: ${JSON.stringify(result)}`
+                );
+            }
+
+            // New ID Token
+            await redisClient.set(
+                idTokenKey,
+                result.id_token,
+                {
+                    expiration: {
+                        type: "EX",
+                        value: 60 * 60
+                    }
+                }
+            );
+
+            /*
+            Some APIs may also return a new refresh token.
+            If returned, update it.
+            */
+
+            if (result.refresh_token) {
                 await redisClient.set(
                     refreshTokenKey,
-                    bkashRefreshTokenResult.refresh_token,
+                    result.refresh_token,
                     {
                         expiration: {
                             type: "EX",
-                            value: 60 * 60 * 24 * 28,
-                        },
+                            value: 60 * 60 * 24 * 28
+                        }
                     }
                 );
             }
 
-            return bkashRefreshTokenResult.id_token
+            return result.id_token;
         }
 
-        // ID token is still valid
-        if (bkashIdToken) {
-            return bkashIdToken
+        /*
+        =====================================
+        3. ID token is still valid
+        =====================================
+        */
+
+        if (
+            bkashIdToken &&
+            bkashIdTokenTTL > TEN_MINUTES
+        ) {
+            console.log("Using existing ID token");
+
+            return bkashIdToken;
         }
 
-        // Generate new ID token
+        /*
+        =====================================
+        4. No token / token expired
+        Generate new tokens
+        =====================================
+        */
+
+        console.log("No valid token found. Generating new tokens...");
+
         const response = await fetch(
             `${config.bkash_base_url}/tokenized/checkout/token/grant`,
             {
@@ -92,37 +208,45 @@ export const getBkashToken = async () => {
                     app_secret: config.bkash_app_secret
                 })
             }
-        )
+        );
+
+        const result = await response.json();
 
         if (!response.ok) {
-            const errorData = await response.json();
-
             throw new Error(
-                `bKash Grant token failed: ${JSON.stringify(errorData)}`
+                `bKash Grant token failed: ${JSON.stringify(result)}`
             );
         }
 
-        const res = await response.json()
+        await Promise.all([
+            redisClient.set(
+                idTokenKey,
+                result.id_token,
+                {
+                    expiration: {
+                        type: "EX",
+                        value: 60 * 60
+                    }
+                }
+            ),
 
-        await redisClient.set(idTokenKey, res.id_token, {
-            expiration: {
-                type: "EX",
-                value: 60 * 60
-            }
-        })
+            redisClient.set(
+                refreshTokenKey,
+                result.refresh_token,
+                {
+                    expiration: {
+                        type: "EX",
+                        value: 60 * 60 * 24 * 28
+                    }
+                }
+            )
+        ]);
 
-        await redisClient.set(refreshTokenKey, res.refresh_token, {
-            expiration: {
-                type: "EX",
-                value: 60 * 60 * 24 * 28
-            }
-        })
-
-        bkashIdToken = res.id_token
-
-        return bkashIdToken;
+        return result.id_token;
 
     } catch (error: any) {
-        throw new Error(error.message)
+        throw new Error(
+            error?.message || "Failed to get bKash token"
+        );
     }
-}
+};
