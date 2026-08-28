@@ -55,35 +55,32 @@ export const seedDoctor = async () => {
             return;
         }
 
-        const password = config.doctor_password;
-
         const hashedPassword = await bcrypt.hash(
-            password,
+            config.doctor_password,
             Number(config.bcrypt_salt_rounds)
         );
 
-        const doctorData = {
-            name: config.doctor_name,
-            email: config.doctor_email,
-            password: hashedPassword,
-            role: Role.DOCTOR,
-            needPasswordChange: false,
-            emailVerified: true,
+        await prisma.user.create({
+            data: {
+                name: config.doctor_name,
+                email: config.doctor_email,
+                password: hashedPassword,
+                role: Role.DOCTOR,
+                needPasswordChange: false,
+                emailVerified: true,
 
-            doctor: {
-                create: {
-                    email: config.doctor_email,
-                    name: config.doctor_name,
-                    experienceYears: 4,
-                    licenseNumber: "BMDC54577",
-                    qualification: "MBBS",
-                    specialization: "Medicine",
+                doctor: {
+                    create: {
+                        name: config.doctor_name,
+                        email: config.doctor_email,
+                        specialization: "Medicine",
+                        licenseNumber: "BMDC54577",
+                        qualification: "MBBS",
+                        exprienceYears: 4,
+                        additionalFiles: [],
+                    },
                 },
             },
-        };
-
-        await prisma.user.create({
-            data: doctorData,
         });
 
         console.log("Doctor Created");

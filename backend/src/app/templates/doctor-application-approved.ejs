@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Doctor Application Approved</title>
+</head>
+
+<body style="margin: 0; padding: 0; background-color: #f4f7f9; font-family: Arial, Helvetica, sans-serif;">
+
+  <div style="max-width: 600px; margin: 40px auto; background: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 15px rgba(0,0,0,0.08);">
+
+    <!-- Header -->
+    <div style="background-color: #16a34a; padding: 30px; text-align: center; color: #ffffff;">
+      <h1 style="margin: 0; font-size: 28px;">Application Approved 🎉</h1>
+      <p style="margin: 10px 0 0; font-size: 15px;">
+        Welcome to our healthcare platform
+      </p>
+    </div>
+
+    <!-- Content -->
+    <div style="padding: 35px 30px;">
+
+      <h2 style="margin-top: 0; color: #1f2937;">
+        Hello <%= doctor.name %>,
+      </h2>
+
+      <p style="color: #4b5563; line-height: 1.7;">
+        We are pleased to inform you that your application to join our platform
+        as a doctor has been <strong style="color: #16a34a;">approved</strong>.
+      </p>
+
+      <div style="background-color: #f0fdf4; border-left: 4px solid #16a34a; padding: 18px; margin: 25px 0;">
+        <p style="margin: 0 0 8px; color: #374151;">
+          <strong>Doctor:</strong> <%= doctor.name %>
+        </p>
+
+        <p style="margin: 0 0 8px; color: #374151;">
+          <strong>Specialization:</strong> <%= doctor.specialization %>
+        </p>
+
+        <p style="margin: 0; color: #374151;">
+          <strong>License Number:</strong> <%= doctor.licenseNumber %>
+        </p>
+      </div>
+
+      <p style="color: #4b5563; line-height: 1.7;">
+        Your profile is now verified and you can start using the doctor
+        features available on the platform.
+      </p>
+
+      <div style="text-align: center; margin: 30px 0;">
+        <a
+          href="<%= loginUrl %>"
+          style="display: inline-block; padding: 13px 28px; background-color: #16a34a; color: #ffffff; text-decoration: none; border-radius: 7px; font-weight: bold;"
+        >
+          Login to Your Account
+        </a>
+      </div>
+
+      <p style="color: #6b7280; line-height: 1.6; font-size: 14px;">
+        Thank you for joining us. We look forward to having you as part of
+        our healthcare community.
+      </p>
+
+      <p style="color: #374151;">
+        Best regards,<br />
+        <strong>Healthcare Platform Team</strong>
+      </p>
+
+    </div>
+
+    <!-- Footer -->
+    <div style="background-color: #f9fafb; padding: 20px; text-align: center;">
+      <p style="margin: 0; color: #9ca3af; font-size: 12px;">
+        © <%= new Date().getFullYear() %> Healthcare Platform. All rights reserved.
+      </p>
+    </div>
+
+  </div>
+
+</body>
+</html>

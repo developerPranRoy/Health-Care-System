@@ -10,6 +10,7 @@ import crypto from "crypto";
 import { UserRoutes } from "./app/module/users/user.routes";
 import { getBkashToken } from "./app/lib/bkash";
 import { AppointmentRoutes } from "./app/module/apointment/apointment.route";
+import { DoctorRoutes } from "./app/module/doctors/doctor.routes";
 
 const app: Application = express();
 
@@ -30,6 +31,7 @@ app.use(cookieParser());
 app.use("/api/v1/auth", AuthRoutes);
 app.use("/api/v1/user", UserRoutes);
 app.use("/api/v1/appointment", AppointmentRoutes);
+app.use("/api/v1/doctors", DoctorRoutes);
 
 
 // Basic route

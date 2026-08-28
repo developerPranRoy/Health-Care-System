@@ -16,7 +16,6 @@ import type {
 import { googleClient } from "../../lib/googleAuth";
 import crypto from "crypto";
 import { redisClient } from "../../lib/redis";
-import { fa, th } from "zod/v4/locales";
 import { transporter } from "../../lib/nodemailer";
 import ejs from 'ejs';
 import path from "path";

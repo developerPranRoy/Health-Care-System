@@ -3,6 +3,8 @@ model Doctor {
     name               String
     email              String                   @unique
     address            String?
+    userId             String                   @unique
+    user               User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
     specialization     String
     licenseNumber      String                   @unique
     qualification      String
@@ -15,7 +17,8 @@ model Doctor {
     reviewBy           String?
     reviewAt           String?
     resume             String?
-    additionalFiles    String[]
+    resumePublicId     String?
+    additionalFiles    Json?
     isDeleted          Boolean                  @default(false)
     deletedAt          DateTime?
     createdAt          DateTime                 @default(now())
