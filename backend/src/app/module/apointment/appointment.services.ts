@@ -1,9 +1,10 @@
-import { success } from "zod/v4"
 import config from "../../config"
 import { getBkashToken } from "../../lib/bkash"
 import { prisma } from "../../lib/prisma"
 import { AppointmentStatus, PaymentStatus } from "../../../generated/prisma/enums"
 import { RequestUser } from "../../middleware/checkAuth"
+import httpStatus from "http-status"
+import { AppError } from "../../errors/AppError"
 
 const bookAppointmentDB = async (payload: any, user: RequestUser) => {
 
@@ -11,7 +12,7 @@ const bookAppointmentDB = async (payload: any, user: RequestUser) => {
 
         const bkashIdToken = await getBkashToken()
         if (!bkashIdToken) {
-            throw new Error("No Bkash Access token!")
+            throw new AppError(httpStatus.SERVICE_UNAVAILABLE, "bKash service unavailable. Could not obtain access token.")
         }
 
         const appointment = await tx.appointment.create({
@@ -70,17 +71,17 @@ const payAppointmentDB = async (payload: any, user: RequestUser) => {
     })
 
     if (!existingAppointment) {
-        throw new Error("Appointment Does Not Exist")
+        throw new AppError(httpStatus.NOT_FOUND, "Appointment does not exist")
     }
 
     if (existingAppointment.status !== "PENDING") {
-        throw new Error("Appointment not pending")
+        throw new AppError(httpStatus.BAD_REQUEST, "Appointment is not in a pending state")
     }
 
 
     const bkashIdToken = await getBkashToken()
     if (!bkashIdToken) {
-        throw new Error("No Bkash Access token!")
+        throw new AppError(httpStatus.SERVICE_UNAVAILABLE, "bKash service unavailable. Could not obtain access token.")
     }
 
     const bkashCreatePaymentResponse = await fetch(`${config.bkash_base_url}/tokenized/checkout/create`, {
@@ -134,16 +135,15 @@ const cancelAppointmentDB = async (payload: any) => {
         })
 
         if (!existingAppointment) {
-            throw new Error("Appointment Does Not Exist")
+            throw new AppError(httpStatus.NOT_FOUND, "Appointment does not exist")
         }
 
         if (existingAppointment.status === "ONGOING" || existingAppointment.status === "COMPLETED") {
-            throw new Error("Appointment oOngoing or Completed")
+            throw new AppError(httpStatus.BAD_REQUEST, "Cannot cancel an ongoing or completed appointment")
         }
 
         if (existingAppointment.status === "CANCELLED") {
-
-            throw new Error("Appointment Allready Canceled")
+            throw new AppError(httpStatus.BAD_REQUEST, "Appointment is already cancelled")
         }
         const updatedAppointment = await tx.appointment.update({
             where: {
@@ -156,7 +156,7 @@ const cancelAppointmentDB = async (payload: any) => {
 
         const bkashIdToken = await getBkashToken()
         if (!bkashIdToken) {
-            throw new Error("No Bkash Access token!")
+            throw new AppError(httpStatus.SERVICE_UNAVAILABLE, "bKash service unavailable. Could not obtain access token.")
         }
 
 
@@ -212,16 +212,16 @@ const bookAppointmentCallbackDb = async (query: Record<string, any>) => {
         const paymentID = await query.paymentID
 
         if (!paymentID) {
-            throw new Error("Payment Id missing")
+            throw new AppError(httpStatus.BAD_REQUEST, "Payment ID is missing")
         }
         const status = query.status
         if (!status) {
-            throw new Error("Payment Status Missing")
+            throw new AppError(httpStatus.BAD_REQUEST, "Payment status is missing")
         }
 
         const bkashIdToken = await getBkashToken();
         if (!bkashIdToken) {
-            throw new Error("No Bkash Access token!")
+            throw new AppError(httpStatus.SERVICE_UNAVAILABLE, "bKash service unavailable. Could not obtain access token.")
         }
         const executedPaymentResponse = await fetch(`${config.bkash_base_url}/tokenized/checkout/execute`, {
             method: "POST",

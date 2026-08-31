@@ -2,6 +2,7 @@ import bcrypt from "bcryptjs";
 import type { JwtPayload, SignOptions } from "jsonwebtoken";
 import { AuthProvider, Role, UserStatus } from "../../../generated/prisma/enums";
 import config from "../../config";
+import { AppError } from "../../errors/AppError";
 import { prisma } from "../../lib/prisma";
 import { jwtUtils } from "../../utils/jwt";
 import type {
@@ -18,6 +19,7 @@ import crypto from "crypto";
 import { redisClient } from "../../lib/redis";
 import { transporter } from "../../lib/nodemailer";
 import ejs from 'ejs';
+import httpStatus from "http-status";
 import path from "path";
 
 const registerPatient = async (payload: IRegisterPatientPayload) => {
@@ -29,7 +31,7 @@ const registerPatient = async (payload: IRegisterPatientPayload) => {
   });
 
   if (isUserExists) {
-    throw new Error("User with this email already exists");
+    throw new AppError(httpStatus.CONFLICT, "User with this email already exists");
   }
 
   const hashedPassword = await bcrypt.hash(password, 8);
@@ -87,18 +89,18 @@ const varifyPatientEmail = async (payload: iVarifyEmailPayload) => {
   })
   if (existingUser) {
     if (existingUser.emailVerified) {
-      throw new Error("Email already verified");
+      throw new AppError(httpStatus.CONFLICT, "Email already verified");
     }
 
     if (existingUser.status === UserStatus.BLOCKED) {
-      throw new Error("User is blocked");
+      throw new AppError(httpStatus.FORBIDDEN, "Your account has been blocked. Please contact support.");
     }
 
     if (
       existingUser.isDeleted ||
       existingUser.status === UserStatus.DELETED
     ) {
-      throw new Error("User is deleted");
+      throw new AppError(httpStatus.FORBIDDEN, "This account has been deleted.");
     }
   }
 
@@ -106,7 +108,7 @@ const varifyPatientEmail = async (payload: iVarifyEmailPayload) => {
 
   const redisOTP = await redisClient.get(otpKey)
   if (redisOTP !== otp) {
-    throw new Error("OTP does not match")
+    throw new AppError(httpStatus.BAD_REQUEST, "OTP does not match");
   }
   await redisClient.del(otpKey)
 
@@ -115,7 +117,7 @@ const varifyPatientEmail = async (payload: iVarifyEmailPayload) => {
   const redisPtientData = await redisClient.get(patientRegistrationKey)
 
   if (!redisPtientData) {
-    throw new Error("Patient Doesnt Exist.")
+    throw new AppError(httpStatus.NOT_FOUND, "Registration data not found. Please register again.");
   }
 
   const patientPayload: IRegisterPatientPayload = JSON.parse(redisPtientData)
@@ -192,21 +194,21 @@ const loginUser = async (payload: ILoginUserPayload) => {
   });
 
   if (!user) {
-    throw new Error("User not found");
+    throw new AppError(httpStatus.NOT_FOUND, "User not found");
   }
 
   if (user.status === UserStatus.BLOCKED) {
-    throw new Error("User is blocked");
+    throw new AppError(httpStatus.FORBIDDEN, "Your account has been blocked. Please contact support.");
   }
 
   if (user.isDeleted || user.status === UserStatus.DELETED) {
-    throw new Error("User is deleted");
+    throw new AppError(httpStatus.FORBIDDEN, "This account has been deleted.");
   }
 
   const isPasswordMatched = await bcrypt.compare(password, user.password as string);
 
   if (!isPasswordMatched) {
-    throw new Error("Invalid credentials");
+    throw new AppError(httpStatus.UNAUTHORIZED, "Invalid credentials");
   }
 
   const jwtPayload = {
@@ -248,7 +250,7 @@ const getMe = async (user: IRequestUser) => {
   });
 
   if (!isUserExists) {
-    throw new Error("User not found");
+    throw new AppError(httpStatus.NOT_FOUND, "User not found");
   }
 
   return isUserExists;
@@ -261,9 +263,10 @@ const refreshToken = async (token: string) => {
   );
 
   if (!verifiedRefreshToken.success || !verifiedRefreshToken.data) {
-    throw new Error(
+    throw new AppError(
+      httpStatus.UNAUTHORIZED,
       config.node_env === "development"
-        ? verifiedRefreshToken.error
+        ? (verifiedRefreshToken.error ?? "Invalid refresh token")
         : "Invalid refresh token",
     );
   }
@@ -275,7 +278,7 @@ const refreshToken = async (token: string) => {
   });
 
   if (!user || user.isDeleted || user.status !== UserStatus.ACTIVE) {
-    throw new Error("User is inactive or not found");
+    throw new AppError(httpStatus.UNAUTHORIZED, "User is inactive or not found");
   }
 
   const jwtPayload = {
@@ -316,7 +319,7 @@ const googleLoginDB = async (payload: IGoogleLoginPayload) => {
     const googlePayload = ticket.getPayload();
 
     if (!googlePayload) {
-      throw new Error("Invalid Google token");
+      throw new AppError(httpStatus.UNAUTHORIZED, "Invalid Google token");
     }
 
     const {
@@ -327,11 +330,11 @@ const googleLoginDB = async (payload: IGoogleLoginPayload) => {
     } = googlePayload;
 
     if (!email || !googleId) {
-      throw new Error("Invalid Google token");
+      throw new AppError(httpStatus.UNAUTHORIZED, "Invalid Google token");
     }
 
     if (!email_verified) {
-      throw new Error("Google email is not verified");
+      throw new AppError(httpStatus.UNAUTHORIZED, "Google email is not verified");
     }
 
     const normalizedEmail = email.trim().toLowerCase();
@@ -393,14 +396,16 @@ const googleLoginDB = async (payload: IGoogleLoginPayload) => {
     else {
       // Only patient can login through this endpoint
       if (user.role !== Role.PATIENT) {
-        throw new Error(
+        throw new AppError(
+          httpStatus.FORBIDDEN,
           "This account is not a patient account",
         );
       }
 
       // Check account status
       if (user.status !== UserStatus.ACTIVE) {
-        throw new Error(
+        throw new AppError(
+          httpStatus.FORBIDDEN,
           "Your account is not active",
         );
       }
@@ -411,7 +416,8 @@ const googleLoginDB = async (payload: IGoogleLoginPayload) => {
 
       if (user.authProvider === AuthProvider.GOOGLE) {
         if (user.googleId !== googleId) {
-          throw new Error(
+          throw new AppError(
+            httpStatus.CONFLICT,
             "This email is already linked to another Google account",
           );
         }
@@ -426,7 +432,8 @@ const googleLoginDB = async (payload: IGoogleLoginPayload) => {
       ) {
         // Credentials account must already be verified
         if (!user.emailVerified) {
-          throw new Error(
+          throw new AppError(
+            httpStatus.FORBIDDEN,
             "Please verify your email before using Google login",
           );
         }
@@ -474,7 +481,8 @@ const googleLoginDB = async (payload: IGoogleLoginPayload) => {
       // ===================================================
 
       else {
-        throw new Error(
+        throw new AppError(
+          httpStatus.BAD_REQUEST,
           "Unsupported authentication provider",
         );
       }
@@ -562,24 +570,23 @@ const forgotPasswordDB = async (payload: iForgotPasswordPayload) => {
   });
 
   if (!user) {
-    throw new Error("User not found");
+    throw new AppError(httpStatus.NOT_FOUND, "User not found");
   }
 
   if (user.status === UserStatus.BLOCKED) {
-    throw new Error("User is blocked");
-
+    throw new AppError(httpStatus.FORBIDDEN, "Your account has been blocked. Please contact support.");
   }
 
   if (user.emailVerified === false) {
-    throw new Error("Email is not verified");
+    throw new AppError(httpStatus.FORBIDDEN, "Email is not verified");
   }
 
   if (user.isDeleted || user.status === UserStatus.DELETED) {
-    throw new Error("User is deleted");
+    throw new AppError(httpStatus.FORBIDDEN, "This account has been deleted.");
   }
 
   if (user.authProvider !== AuthProvider.CREDENTIALS) {
-    throw new Error("Password reset is not available for this account");
+    throw new AppError(httpStatus.BAD_REQUEST, "Password reset is not available for this account");
   }
 
   // Generate OTP and send email logic goes here
@@ -624,23 +631,23 @@ const resetPasswordDB = async (payload: iResetPasswordPayload) => {
   });
 
   if (!user) {
-    throw new Error("User not found");
+    throw new AppError(httpStatus.NOT_FOUND, "User not found");
   }
 
   if (user.status === UserStatus.BLOCKED) {
-    throw new Error("User is blocked");
+    throw new AppError(httpStatus.FORBIDDEN, "Your account has been blocked. Please contact support.");
   }
 
   if (user.emailVerified === false) {
-    throw new Error("Email is not verified");
+    throw new AppError(httpStatus.FORBIDDEN, "Email is not verified");
   }
 
   if (user.isDeleted || user.status === UserStatus.DELETED) {
-    throw new Error("User is deleted");
+    throw new AppError(httpStatus.FORBIDDEN, "This account has been deleted.");
   }
 
   if (user.authProvider !== AuthProvider.CREDENTIALS) {
-    throw new Error("Password reset is not available for this account");
+    throw new AppError(httpStatus.BAD_REQUEST, "Password reset is not available for this account");
   }
 
   const key = `forgot-password-otp:${normalizedEmail}`;
@@ -648,11 +655,11 @@ const resetPasswordDB = async (payload: iResetPasswordPayload) => {
   const redisOtp = await redisClient.get(key);
 
   if (!redisOtp) {
-    throw new Error("OTP expired or not found");
+    throw new AppError(httpStatus.BAD_REQUEST, "OTP expired or not found");
   }
 
   if (redisOtp !== otp) {
-    throw new Error("Invalid OTP");
+    throw new AppError(httpStatus.BAD_REQUEST, "Invalid OTP");
   }
 
   const isSamePassword = await bcrypt.compare(
@@ -661,7 +668,7 @@ const resetPasswordDB = async (payload: iResetPasswordPayload) => {
   );
 
   if (isSamePassword) {
-    throw new Error("New password cannot be the same as the old password");
+    throw new AppError(httpStatus.BAD_REQUEST, "New password cannot be the same as the old password");
   }
 
   const hashedPassword = await bcrypt.hash(

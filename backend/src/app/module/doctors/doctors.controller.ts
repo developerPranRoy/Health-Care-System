@@ -3,6 +3,7 @@ import { catchAsync } from "../../utils/catchAsync";
 import { sendResponse } from "../../utils/sendResponse";
 import { DoctorService } from "./doctors.service";
 import httpStatus from 'http-status';
+import { AppError } from "../../errors/AppError";
 import { applyAsDoctorValidationZodSchema } from "./doctor.validation";
 
 
@@ -16,7 +17,7 @@ const applyAsDoctor = catchAsync(async (req: Request, res: Response) => {
 
     const validatedData = applyAsDoctorValidationZodSchema.safeParse(JSON.parse(req.body.data))
     if (!validatedData.success) {
-        throw new Error(validatedData.error.issues[0].message)
+        throw new AppError(httpStatus.BAD_REQUEST, validatedData.error.issues[0].message)
     }
 
     const result = await DoctorService.applyAsDoctorDB(

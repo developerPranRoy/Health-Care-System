@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 import httpStatus from "http-status";
+import { AppError } from "../../errors/AppError";
 import { catchAsync } from "../../utils/catchAsync";
 import { sendResponse } from "../../utils/sendResponse";
 import type { IRequestUser } from "./auth.interface";
@@ -96,7 +97,7 @@ const getMe = catchAsync(async (req: Request, res: Response) => {
 	const user = req.user as unknown as IRequestUser;
 
 	if (!user) {
-		throw new Error("User information is missing in the request");
+		throw new AppError(httpStatus.UNAUTHORIZED, "User information is missing in the request");
 	}
 
 	const result = await AuthService.getMe(user);
@@ -110,7 +111,7 @@ const getMe = catchAsync(async (req: Request, res: Response) => {
 
 const refreshToken = catchAsync(async (req: Request, res: Response) => {
 	if (!req.cookies.refreshToken) {
-		throw new Error("Refresh token is missing");
+		throw new AppError(httpStatus.UNAUTHORIZED, "Refresh token is missing");
 	}
 	const result = await AuthService.refreshToken(req.cookies.refreshToken);
 	const { accessToken, refreshToken: newRefreshToken } = result;
@@ -142,7 +143,7 @@ const refreshToken = catchAsync(async (req: Request, res: Response) => {
 const googleLogin = catchAsync(async (req: Request, res: Response) => {
 	const { idToken } = req.body;
 	if (!idToken) {
-		throw new Error("Google token is missing");
+		throw new AppError(httpStatus.BAD_REQUEST, "Google token is missing");
 	}
 
 	const result = await AuthService.googleLoginDB({ idToken });
@@ -186,7 +187,7 @@ const forgotPassword = catchAsync(async (req: Request, res: Response) => {
 const resetPassword = catchAsync(async (req: Request, res: Response) => {
 	const { email, newPassword, otp } = req.body;
 	if (!email || !newPassword || !otp) {
-		throw new Error("Missing required fields");
+		throw new AppError(httpStatus.BAD_REQUEST, "Missing required fields: email, newPassword, otp");
 	}
 
 	await AuthService.resetPasswordDB({ email, newPassword, otp });

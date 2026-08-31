@@ -2,62 +2,99 @@ import type { NextFunction, Request, Response } from "express";
 import httpStatus from "http-status";
 import { Prisma } from "../../generated/prisma/client";
 import config from "../config";
+import { AppError } from "../errors/AppError";
 
-export const globalErrorHandler = async (
-	err: any,
-	_req: Request,
-	res: Response,
-	_next: NextFunction,
+export const globalErrorHandler = (
+  err: unknown,
+  _req: Request,
+  res: Response,
+  _next: NextFunction,
 ) => {
-	if (config.node_env === "development") {
-		console.log("Error from Global Error Handler", err);
-	}
+  if (config.node_env === "development") {
+    console.error("Global Error Handler →", err);
+  }
 
-	let statusCode: number = httpStatus.INTERNAL_SERVER_ERROR;
-	let errorMessage = err.message || "Internal Server Error";
-	const errorName = err.name || "Internal Server Error";
+  // Defaults
+  let statusCode: number = httpStatus.INTERNAL_SERVER_ERROR;
+  let message = "Internal Server Error";
+  let errorName = "InternalServerError";
 
-	if (err instanceof Prisma.PrismaClientValidationError) {
-		statusCode = httpStatus.BAD_REQUEST;
-		errorMessage = "You have provided incorrect field type or missing fields";
-	} else if (err instanceof Prisma.PrismaClientKnownRequestError) {
-		if (err.code === "P2002") {
-			(statusCode = httpStatus.BAD_REQUEST),
-				(errorMessage = "Duplicate Key Error");
-		} else if (err.code === "P2003") {
-			(statusCode = httpStatus.BAD_REQUEST),
-				(errorMessage = "Foreign key constraint failed");
-		} else if (err.code === "P2025") {
-			(statusCode = httpStatus.BAD_REQUEST),
-				(errorMessage =
-					"An operation failed because it depends on one or more records that were required but not found.");
-		}
-	} else if (err instanceof Prisma.PrismaClientInitializationError) {
-		if (err.errorCode === "P1000") {
-			statusCode = httpStatus.UNAUTHORIZED;
-			errorMessage =
-				"Authentication failed against database server. Please Check Your Credentials";
-		} else if (err.errorCode === "P1001") {
-			statusCode = httpStatus.BAD_REQUEST;
-			errorMessage = "Can't reach database server";
-		}
-	} else if (err instanceof Prisma.PrismaClientUnknownRequestError) {
-		statusCode = httpStatus.INTERNAL_SERVER_ERROR;
-		errorMessage = "Error occurred during query execution";
-	} else if (err instanceof Error) {
-		errorMessage = err.message;
-	}
+  // ── 1. Our own operational errors ────────────────────────────────────────
+  if (err instanceof AppError) {
+    statusCode = err.statusCode;
+    message = err.message;
+    errorName = err.name;
+  }
 
-	res.status(httpStatus.INTERNAL_SERVER_ERROR).json({
-		success: false,
-		statusCode: statusCode || httpStatus.INTERNAL_SERVER_ERROR,
-		name:
-			config.node_env === "development" ? errorName : "Internal Server Error",
-		message:
-			config.node_env === "development"
-				? errorMessage
-				: "Internal Server Error",
-		error: config.node_env === "development" ? err : undefined,
-		stack: config.node_env === "development" ? err.stack : undefined,
-	});
+  // ── 2. Prisma known errors ────────────────────────────────────────────────
+  else if (err instanceof Prisma.PrismaClientKnownRequestError) {
+    statusCode = httpStatus.BAD_REQUEST;
+    errorName = "PrismaClientKnownRequestError";
+
+    switch (err.code) {
+      case "P2002":
+        message = "A record with that value already exists (duplicate key).";
+        break;
+      case "P2003":
+        message = "Foreign key constraint failed on the field.";
+        break;
+      case "P2025":
+        message =
+          "Record not found. The operation depends on a record that does not exist.";
+        break;
+      default:
+        message = `Database error (code ${err.code}).`;
+    }
+  }
+
+  // ── 3. Prisma validation error ────────────────────────────────────────────
+  else if (err instanceof Prisma.PrismaClientValidationError) {
+    statusCode = httpStatus.BAD_REQUEST;
+    errorName = "PrismaClientValidationError";
+    message = "Incorrect field type or missing required fields.";
+  }
+
+  // ── 4. Prisma initialisation error ───────────────────────────────────────
+  else if (err instanceof Prisma.PrismaClientInitializationError) {
+    errorName = "PrismaClientInitializationError";
+
+    if (err.errorCode === "P1000") {
+      statusCode = httpStatus.UNAUTHORIZED;
+      message = "Database authentication failed. Please check credentials.";
+    } else if (err.errorCode === "P1001") {
+      statusCode = httpStatus.SERVICE_UNAVAILABLE;
+      message = "Cannot reach the database server.";
+    } else {
+      statusCode = httpStatus.INTERNAL_SERVER_ERROR;
+      message = "Database initialisation error.";
+    }
+  }
+
+  // ── 5. Prisma unknown request error ──────────────────────────────────────
+  else if (err instanceof Prisma.PrismaClientUnknownRequestError) {
+    statusCode = httpStatus.INTERNAL_SERVER_ERROR;
+    errorName = "PrismaClientUnknownRequestError";
+    message = "An unknown error occurred during query execution.";
+  }
+
+  // ── 6. Generic JS Error ───────────────────────────────────────────────────
+  else if (err instanceof Error) {
+    // Plain errors are unexpected — keep 500 but surface message in dev
+    errorName = err.name ?? "Error";
+    message =
+      config.node_env === "development"
+        ? err.message
+        : "Internal Server Error";
+  }
+
+  // ── Build response ────────────────────────────────────────────────────────
+  const isDev = config.node_env === "development";
+
+  res.status(statusCode).json({
+    success: false,
+    statusCode,
+    name: isDev ? errorName : "Error",
+    message: isDev ? message : statusCode < 500 ? message : "Internal Server Error",
+    ...(isDev && { stack: err instanceof Error ? err.stack : undefined }),
+  });
 };

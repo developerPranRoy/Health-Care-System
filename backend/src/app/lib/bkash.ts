@@ -1,6 +1,7 @@
-import { response } from "express"
 import config from "../config"
 import { redisClient } from "./redis";
+import { AppError } from "../errors/AppError";
+import httpStatus from "http-status";
 
 export const getBkashToken = async () => {
     try {
@@ -62,7 +63,8 @@ export const getBkashToken = async () => {
             const result = await response.json();
 
             if (!response.ok) {
-                throw new Error(
+                throw new AppError(
+                    httpStatus.BAD_GATEWAY,
                     `bKash Grant token failed: ${JSON.stringify(result)}`
                 );
             }
@@ -131,7 +133,8 @@ export const getBkashToken = async () => {
             const result = await refreshResponse.json();
 
             if (!refreshResponse.ok) {
-                throw new Error(
+                throw new AppError(
+                    httpStatus.BAD_GATEWAY,
                     `bKash Refresh token failed: ${JSON.stringify(result)}`
                 );
             }
@@ -213,7 +216,8 @@ export const getBkashToken = async () => {
         const result = await response.json();
 
         if (!response.ok) {
-            throw new Error(
+            throw new AppError(
+                httpStatus.BAD_GATEWAY,
                 `bKash Grant token failed: ${JSON.stringify(result)}`
             );
         }
@@ -245,7 +249,10 @@ export const getBkashToken = async () => {
         return result.id_token;
 
     } catch (error: any) {
-        throw new Error(
+        // Re-throw AppErrors as-is; wrap anything else
+        if (error instanceof AppError) throw error;
+        throw new AppError(
+            httpStatus.BAD_GATEWAY,
             error?.message || "Failed to get bKash token"
         );
     }

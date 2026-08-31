@@ -23,6 +23,8 @@ model Doctor {
     deletedAt          DateTime?
     createdAt          DateTime                 @default(now())
     updatedAt          DateTime                 @updatedAt
+    schedule           Schedule[]
+    appointment        Appointment[]
 
     @@index([email], name: "idx_doctor_email")
     @@map("doctors")

@@ -44,3 +44,8 @@ enum DoctorVarificationStatus {
   APPROVED
   REJECTED
 }
+
+enum ScheduleStatus {
+  DRAFT
+  PUBKISHED
+}

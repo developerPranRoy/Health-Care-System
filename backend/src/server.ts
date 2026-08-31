@@ -1,5 +1,6 @@
 import app from "./app";
 import config from "./app/config";
+import { deleteUnvarifiedDoctors } from "./app/lib/cron";
 import { transporter } from "./app/lib/nodemailer";
 import { prisma } from "./app/lib/prisma";
 import { redisClient } from "./app/lib/redis";
@@ -16,6 +17,8 @@ const main = async () => {
 		await transporter.verify();
 		console.log("SMTP transporter verified successfully.");
 
+		await deleteUnvarifiedDoctors()
+		console.log("Unvarified doctos delete");
 
 		await seedSuperadmin();
 		await seedDoctor();

@@ -1,10 +1,23 @@
 model Appointment {
-    id     String            @id @default(uuid())
-    status AppointmentStatus @default(PENDING)
+    id                   String            @id @default(uuid())
+    status               AppointmentStatus @default(PENDING)
+    joiningTime          DateTime
+    serialNumber         Int
+    recordUrl            String?
+    recordPublicId       String?
+    prescriptionUrl      String?
+    prescriptionPublicId String
+    payment              Payment?
+    createdAt            DateTime          @default(now())
+    updatedAt            DateTime          @updatedAt
+    patientId            String
+    patient              Patient           @relation(fields: [patientId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+    doctorId             String
+    doctor               Doctor            @relation(fields: [doctorId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+    scheduleId           String
+    schedule             Schedule          @relation(fields: [scheduleId], references: [id], onDelete: Cascade, onUpdate: Cascade)
 
-    payment   Payment?
-    createdAt DateTime @default(now())
-    updatedAt DateTime @updatedAt
-
+    @@unique([patientId, doctorId, scheduleId], name: "unique_appointment")
+    @@unique([scheduleId, serialNumber, joiningTime], name: "unique_appoinment_serial_number")
     @@map("appointments")
 }

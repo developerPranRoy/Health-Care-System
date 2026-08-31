@@ -13,6 +13,8 @@ import { IApplyAsDoctorPayload, iDoctorApprovePayload, iVarifyDoctorEmailPayload
 import { RequestUser } from "../../middleware/checkAuth"
 import { iQuery } from "../../interfaces"
 import { DoctorWhereInput } from "../../../generated/prisma/models"
+import httpStatus from "http-status"
+import { AppError } from "../../errors/AppError"
 
 
 
@@ -27,7 +29,7 @@ const applyAsDoctorDB = async (
 
     })
     if (isUserExist) {
-        throw new Error("User Already Exist with this email")
+        throw new AppError(httpStatus.CONFLICT, "A user with this email already exists")
     }
 
     const resumeUploadResult = await new Promise<UploadApiResponse>((resolve, reject) => {
@@ -144,21 +146,21 @@ const varifyDoctorEmailDB = async (payload: iVarifyDoctorEmailPayload) => {
         }
     })
     if (!existingUser) {
-        throw new Error("Doctor Application Not Found.")
+        throw new AppError(httpStatus.NOT_FOUND, "Doctor application not found")
     }
     if (existingUser.emailVerified) {
-        throw new Error("Email Allready Varified")
+        throw new AppError(httpStatus.CONFLICT, "Email is already verified")
     }
     const otpKey = `doctor-aplication-otp:${payload.email}`;
 
     const redisOtp = await redisClient.get(otpKey)
 
     if (!redisOtp) {
-        throw new Error("OTP Exprired. Pls Apply Again")
+        throw new AppError(httpStatus.BAD_REQUEST, "OTP has expired. Please apply again")
     }
 
     if (redisOtp !== otp) {
-        throw new Error("OTP Does not match")
+        throw new AppError(httpStatus.BAD_REQUEST, "OTP does not match")
     }
 
     redisClient.del(otpKey)
@@ -192,16 +194,16 @@ const approvedDoctorDB = async (payload: iDoctorApprovePayload, reviewer: Reques
     })
 
     if (!existingDoctor) {
-        throw new Error("Doctor Application Not Found")
+        throw new AppError(httpStatus.NOT_FOUND, "Doctor application not found")
     }
     if (!existingDoctor?.isDeleted) {
-        throw new Error("Doctor Application  Has been deleted")
+        throw new AppError(httpStatus.BAD_REQUEST, "Doctor application has been deleted")
     }
     if (existingDoctor.user.emailVerified) {
-        throw new Error("Doctor has not verified Email yet.")
+        throw new AppError(httpStatus.BAD_REQUEST, "Doctor has not verified their email yet")
     }
     if (existingDoctor.verificationStatus !== DoctorVarificationStatus.PENDING) {
-        throw new Error(`Doctor Application has already been ${existingDoctor.verificationStatus.toLocaleLowerCase()}`)
+        throw new AppError(httpStatus.BAD_REQUEST, `Doctor application has already been ${existingDoctor.verificationStatus.toLowerCase()}`)
     }
 
 

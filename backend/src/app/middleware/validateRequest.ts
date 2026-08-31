@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { catchAsync } from "../utils/catchAsync";
 import { Request, Response, NextFunction } from "express";
+import httpStatus from "http-status";
+import { AppError } from "../errors/AppError";
 
 export const validateRequest = (zodSchema: z.ZodObject<any>) => {
     return catchAsync(
@@ -10,11 +12,14 @@ export const validateRequest = (zodSchema: z.ZodObject<any>) => {
             const validatedData = await zodSchema.safeParseAsync(payload);
 
             if (!validatedData.success) {
-                console.log(validatedData.error);
+                // Surface the first Zod issue as the error message so the
+                // client gets something actionable, not just "Invalid request data".
+                const firstIssue = validatedData.error.issues[0];
+                const message = firstIssue
+                    ? `${firstIssue.path.join(".") || "body"}: ${firstIssue.message}`
+                    : "Invalid request data";
 
-                throw new Error("Invalid request data", {
-                    cause: validatedData.error,
-                });
+                throw new AppError(httpStatus.BAD_REQUEST, message);
             }
 
             req.body = validatedData.data;
